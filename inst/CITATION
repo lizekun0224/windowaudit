@@ -1,0 +1,8 @@
+bibentry(
+    bibtype = "Manual",
+    title = "windowaudit: Check Side-Specific Selection in Paired Spatial Windows",
+    author = person("Window Selection Project"),
+    year = "2026",
+    note = paste("R package version", meta$Version),
+    url = "https://github.com/lizekun0224/windowaudit/tree/v0.1.1"
+)

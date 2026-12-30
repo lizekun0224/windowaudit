@@ -1,0 +1,51 @@
+suppressPackageStartupMessages(library(data.table)); setDTthreads(2); set.seed(32149)
+source('R/core.R')
+m=fread('data/sections.csv',colClasses=c(cohort='character'))
+g=fread('data/visium.csv.gz')
+pre=fread('data/prior_diagnostic.csv')
+ov=fread('data/overlap.csv',colClasses=c(cohort='character'))
+panels=unique(fread('data/panels.csv')$state)
+stopifnot(nrow(g)==65559,uniqueN(g$gsm)==120,!anyDuplicated(m$gsm),!anyDuplicated(g[,.(gsm,barcode)]))
+run_section=function(t,celltype,k){
+ sc=t[[k]];if(anyNA(sc))return(NULL)
+ E=t[[paste0(celltype,'i')]];S=t[[paste0(celltype,'o')]];A=t$li;B=t$lo
+ cov_r=cbind(A,B,t$stroma,t$epi,t$epi2)
+ X=cbind(1,sc,scale0(A/(A+B)),scale0(log(A+B)),scale0(log1p(t$epi)),scale0(log1p(t$epi2)),scale0(log1p(t$stroma)))
+ rho=rank_gate(sc,E,S,A,B,cov_r)
+ q=sum(E+S>0)>=20&&sum(E>0)>=5&&sum(S>0)>=5
+ h=if(q)count_gate(X,E,S,A,B)else c(total=NA_real_,A=NA_real_,SP=NA_real_,EP=NA_real_)
+ data.table(gsm=t$gsm[1],celltype=celltype,panel=k,n=length(E),informative=sum(E+S>0),SP_n=sum(S>0),EP_n=sum(E>0),ones=sum(E+S==1),
+            eligible=q,rA=rho[1],rS=rho[2],rE=rho[3],total=h[1],bA=h[2],bS=h[3],bE=h[4])
+}
+sec=split(g,by='gsm');rm(g)
+z=rbindlist(lapply(sec,function(t)rbindlist(lapply(c('CD8','NK'),function(ty)rbindlist(lapply(c('C10',if(m[gsm==t$gsm[1],stage]=='Expanded')setdiff(panels,'C10')),function(s)run_section(t,ty,s)))))))
+z=merge(merge(m,z),pre,by=c('gsm','celltype'),all.x=TRUE,suffixes=c('','_legacy'))
+fwrite(z,'results/visium_sections.csv')
+v=z[panel=='C10'&original_complete==TRUE]
+cat('Prior complete records, recomputed records:',sum(pre$original_complete),nrow(v),'\n')
+print(v[,.(n=.N,rhoA=max(abs(rA-rhoAll)),rhoSP=max(abs(rS-rhoPositive)),betaA=max(abs(bA-betaAll)),betaSP=max(abs(bS-betaPositive)))])
+stopifnot(nrow(v)==sum(pre$original_complete),all(v$n==v$total_legacy),all(v$informative==v$nonzero),all(v$SP_n==v$outsidePositive),all(abs(v$rA-v$rhoAll)<1e-7),all(abs(v$rS-v$rhoPositive)<1e-7),all(abs(v$bA-v$betaAll)<1e-7),all(abs(v$bS-v$betaPositive)<1e-7))
+# Patient-level estimates share eligible sections within each estimand and comparison.
+mk=function(z,tag){
+ z=z[is.finite(rA+rS+rE)]
+ pt=z[,c(list(sections=.N,win=sum(n),info=sum(informative),SP_n=sum(SP_n),EP_n=sum(EP_n),one=sum(ones)),lapply(.SD,mean)),.SDcols=c('rA','rS','rE','total','bA','bS','bE'),by=.(cohort,patient,celltype,panel)]
+ pt[,analysis:=tag]
+ pt[,shared:=paste(cohort,patient)%in%paste(ov$cohort,ov$patient)]
+ pt
+}
+u=z[stage=='Expanded'&original_complete==TRUE]
+p=mk(u,'expanded')
+q=mk(z[stage!='Expanded'&panel=='C10'&original_complete==TRUE],'initial')
+h=rbind(p,q,mk(z[stage=='Expanded'&eligible==TRUE],'all_eligible'),mk(z[stage=='Expanded'],'all_rankable'),copy(p[shared==FALSE])[,analysis:='unshared'])
+h=rbind(h,rbindlist(lapply(unique(p$cohort),function(k)rbind(copy(p[cohort!=k])[,analysis:=paste0('without_',k)],copy(p[cohort==k])[,analysis:=paste0('only_',k)]))))
+fwrite(h,'results/visium_patients.csv')
+keys=c('analysis','celltype','panel')
+h[,boot:=ifelse(panel=='C10'&analysis%in%c('expanded','initial','without_351843','unshared','all_eligible','all_rankable'),9999L,0L)]
+a=h[,patient_stats(rA,rS,rE,boot[1]),by=keys]
+a[analysis=='expanded'&panel=='C10',p_holm:=p.adjust(p_sign,'holm',n=2)]
+b=h[is.finite(total+bA+bS+bE),c(patient_stats(bA,bS,bE,boot[1]),list(abundance=median(total),abundance_up=sum(total>0),concordant=sum(sign(total)==sign(bS-bE)),rho_total_shift=cor(total,bS-bE,method='spearman'))),by=keys]
+fwrite(a,'results/visium_rank.csv')
+fwrite(b,'results/visium_glm_log.csv')
+fwrite(h[panel=='C10',.(n=.N,sections=sum(sections),structural=sum(win),informative=sum(info),SP=sum(SP_n),EP=sum(EP_n),one=sum(one)),by=.(analysis,celltype)],'results/retention.csv')
+print(a[panel=='C10',.(analysis,celltype,n,A,SP,EP,SP_A,EP_A,SP_EP,low,high,up,cross,p_holm)],digits=4)
+print(b[analysis=='expanded',.(panel,celltype,n,rate=exp(abundance),A=exp(A),SP=exp(SP),EP=exp(EP),signature_gap=SP_EP,rho_total_shift)],digits=3)

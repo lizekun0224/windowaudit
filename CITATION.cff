@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Please cite this version of windowaudit and the source studies for any empirical datasets used."
+title: "windowaudit: Check Side-Specific Selection in Paired Spatial Windows"
+type: software
+authors:
+  - name: "Window Selection Project"
+version: "0.1.1"
+date-released: "2026-12-30"
+license: GPL-3.0-only
+repository-code: "https://github.com/lizekun0224/windowaudit"
+url: "https://github.com/lizekun0224/windowaudit/releases/tag/v0.1.1"
+abstract: "R diagnostics for one-sided detection filters in paired spatial windows, with separate abundance and allocation models, count splitting and patient-level summaries."
+keywords:
+  - spatial transcriptomics
+  - spatial statistics
+  - selection bias
+  - breast cancer
+  - R

@@ -1,0 +1,33 @@
+suppressPackageStartupMessages(library(data.table));setDTthreads(2);set.seed(174)
+source('R/core.R')
+image_X=function(t,score){
+ area=t$areai+t$areao
+ cbind(const=1,sc=scale0(score),area=scale0(t$areai/area),ep=scale0(log1p(t$epi/area)),af=scale0(log1p(t$af/t$areao)),vas=scale0(log1p(t$vas/area)),depth=scale0(log1p(t$u/t$af)))
+}
+get_imaging=function(t,model,type){
+ v=t[[model]]
+ E=t[[paste0(type,'i')]];S=t[[paste0(type,'o')]]
+ X=image_X(t,v)
+ ok=sum(v>0)>=10&&sum(v==0)>=10&&sum((E+S)>0)>=20&&sd(qr.resid(qr(X[,-2]),X[,2]))>=.15&&sum(E>0)>=5&&sum(S>0)>=5
+ h=c(total=NA_real_,A=NA_real_,SP=NA_real_,EP=NA_real_);r=h[-1]
+ if(ok) {
+   h=count_gate(X,E,S,t$areai,t$areao)
+   if(sum((E+S)[v>0])==0)h[1]=NA_real_
+   if(sum(E[v>0])==0||sum(S[v>0])==0)h[-1]=NA_real_
+   r=rank_gate(X[,2],E,S,t$areai,t$areao,X[,-c(1,2)])
+ }
+ data.table(patient=t$patient[1],platform=t$platform[1],model=model,type=type,n=nrow(t),informative=sum(E+S>0),one=sum(E+S==1),SP_n=sum(S>0),EP_n=sum(E>0),exposed=sum(v>0),
+   total=h[1],allocation=h[2],bS=h[3],bE=h[4],rA=r[1],rS=r[2],rE=r[3])
+}
+imgs=fread('data/imaging.csv');old=fread('data/prior_imaging.csv')
+stopifnot(nrow(imgs)==9653,uniqueN(imgs$patient)==14,!anyDuplicated(imgs[,.(patient,bin)]))
+g=rbindlist(lapply(split(imgs,by='patient'),function(t)rbindlist(lapply(c('old','both'),function(s)rbindlist(lapply(c('CD8','NK'),function(e)get_imaging(t,s,e)))))))
+d=merge(g,old,by=c('patient','model','platform','type'),suffixes=c('','_old'))
+stopifnot(nrow(g)==nrow(d),isTRUE(all.equal(d$total,d$total_old,tolerance=1e-7)),isTRUE(all.equal(d$allocation,d$allocation_old,tolerance=1e-7)))
+fwrite(g,'results/imaging_patients.csv')
+h=rbind(g,copy(g)[,platform:='all'])
+a=h[is.finite(allocation+bS+bE),c(patient_stats(allocation,bS,bE,if(platform[1]=='all')9999L else 0L),list(total=median(total),tot_up=sum(total>0),samples=paste(patient,collapse='|'))),by=.(model,platform,type)]
+q=h[is.finite(allocation),patient_stats(rA,rS,rE,0),by=.(model,platform,type)]
+fwrite(a,'results/imaging_glm_log.csv');fwrite(q,'results/imaging_rank.csv')
+print(a[,.(model,platform,type,n,rate=exp(total),A=exp(A),SP=exp(SP),EP=exp(EP),gap=SP_EP,up)],digits=4)
+print(q[platform=='all',.(model,platform,type,n,A,SP,EP,SP_EP,up)],digits=4)

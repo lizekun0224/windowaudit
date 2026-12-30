@@ -1,0 +1,16 @@
+Package: windowaudit
+Type: Package
+Title: Check Side-Specific Selection in Paired Spatial Windows
+Version: 0.1.1
+Authors@R: person("Window Selection Project", role = c("aut", "cre"),
+    email = "375510705+lizekun0224@users.noreply.github.com")
+Description: Compares inclusion rules in paired count windows and reports
+    abundance, allocation and partial rank correlations. Offers patient-level
+    aggregation and a zero-truncated binomial calibration for sensitivity
+    analyses. Separates diagnostic comparisons from causal inference.
+License: GPL-3
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: stats, graphics, grDevices, lpSolve
+URL: https://github.com/lizekun0224/windowaudit
+BugReports: https://github.com/lizekun0224/windowaudit/issues

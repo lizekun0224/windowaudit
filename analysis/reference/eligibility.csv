@@ -1,0 +1,11 @@
+platform,stage,nimage,npatient,nwindow,target,median_target
+MIBI,structural,38,38,933,9101,103.5
+MIBI,structural12,26,26,845,8549,217.5
+MIBI,informative12,20,20,725,8485,260
+MIBI,CD4_5,19,19,703,8449,275
+MIBI,complete,19,19,703,8449,275
+IMC,structural,673,620,9615,18380,7
+IMC,structural12,358,337,7668,14916,14
+IMC,informative12,119,113,3166,12234,77
+IMC,CD4_5,111,107,2985,11976,82
+IMC,complete,111,107,2985,11976,82
